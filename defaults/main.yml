@@ -1,0 +1,76 @@
+---
+# defaults file for wit.search-marketing
+#
+# Credentials (OAuth client secret, refresh token, access tokens) must
+# NEVER be stored here. Put them in an Ansible vault file under
+# host_vars or group_vars.
+
+# Python environment on the Ansible controller (all tasks run on localhost)
+search_marketing_venv_dir: >-
+  {{ lookup('env', 'HOME') }}/.venvs/wit-search-marketing
+search_marketing_python: "{{ search_marketing_venv_dir }}/bin/python"
+search_marketing_python_deps:
+  - google-api-python-client
+  - google-auth
+  - requests
+  - pyyaml
+  - python-dotenv
+
+# Optional directory for JSON records of what was configured
+search_marketing_output_dir: ""
+
+# Publish the Search Console verification TXT record automatically via
+# wit.dnstools when DNS provider credentials (e.g. Netcup) are available
+search_marketing_dns_txt: true
+search_marketing_dns_txt_ttl: 300
+search_marketing_dns_wait_seconds: 600
+
+search_marketing_timezone: "Europe/Berlin"
+search_marketing_currency: "EUR"
+
+# Google OAuth credentials - vault only, keep empty here
+# Required scopes: webmasters, siteverification, analytics.edit
+# (see wit_pytools/marketingautomation/auth.py GOOGLE_SCOPES)
+google_oauth_client_id: ""
+google_oauth_client_secret: ""
+google_oauth_refresh_token: ""
+google_application_credentials: ""
+
+# Meta credentials - vault only
+meta_access_token: ""
+meta_ad_account_id: ""
+
+# Default GA4 account display name owning the site properties
+search_marketing_ga4_account: ""
+
+# Global switch for GA4 management; per-site 'analytics' overrides it
+search_marketing_analytics_enabled: true
+
+# Sites to configure. Per-site keys:
+#   name               - display name, used in GA4 property naming
+#   domain             - bare domain or URL (normalized automatically)
+#   url                - canonical URL for the GA4 web data stream
+#   environment        - e.g. production, staging
+#   search_console     - manage Search Console property (default true)
+#   search_console_verify - run DNS verification (default false; requires
+#                        the TXT token to be published in DNS first,
+#                        automatically via wit.dnstools when DNS provider
+#                        credentials are available)
+#   analytics          - manage GA4 property + web data stream (default true)
+#   ga4_account        - GA4 account display name
+#                        (default: search_marketing_ga4_account)
+#   ga4_property_name  - GA4 property display name
+#                        (default: "<name> - <environment>")
+#   meta_pixel_id      - Meta pixel ID for Conversions API test events
+#   meta_test_event    - send a Conversions API test event (default false)
+#
+# search_marketing_sites:
+#   - name: "Example"
+#     domain: "example.com"
+#     url: "https://www.example.com/"
+#     environment: "production"
+#     ga4_account: "Acme"
+#     meta_pixel_id: "123456789012345"
+#     meta_test_event: true
+
+search_marketing_sites: []

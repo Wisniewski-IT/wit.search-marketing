@@ -1,0 +1,159 @@
+---
+# Google Search Console setup for each configured site.
+# Runs on the controller; the heavy lifting is done by
+# wit_pytools.marketingautomation.
+
+- name: Select sites for Search Console
+  ansible.builtin.set_fact:
+    search_marketing_gsc_sites: >-
+      {{ (search_marketing_gsc_sites | default([])) + [site | combine({
+        'domain': site.domain | default(site.url),
+        'slug': (
+          site.domain | default(site.url)
+          | regex_replace('[^a-zA-Z0-9.-]', '-')
+        ),
+      })] }}
+  loop: "{{ search_marketing_sites }}"
+  loop_control:
+    loop_var: site
+  when: site.search_console | default(true) | bool
+
+- name: Ensure Search Console domain property exists
+  ansible.builtin.command: >-
+    {{ search_marketing_python }} -m wit_pytools.marketingautomation
+    search-console add --domain {{ item.domain }}
+  environment: "{{ search_marketing_env }}"
+  register: search_marketing_gsc_add
+  changed_when: >-
+    (search_marketing_gsc_add.stdout | from_json).created | bool
+  loop: "{{ search_marketing_gsc_sites | default([]) }}"
+  delegate_to: localhost
+
+- name: Get Search Console DNS verification token
+  ansible.builtin.command: >-
+    {{ search_marketing_python }} -m wit_pytools.marketingautomation
+    search-console verification-token --domain {{ item.domain }}
+  environment: "{{ search_marketing_env }}"
+  register: search_marketing_gsc_token
+  changed_when: false
+  loop: "{{ search_marketing_gsc_sites | default([]) }}"
+  delegate_to: localhost
+
+- name: Check published TXT records for verification token
+  ansible.builtin.command: >-
+    dig +short TXT {{ (item.stdout | from_json).domain }}
+  register: search_marketing_txt_records
+  changed_when: false
+  failed_when: false
+  loop: "{{ search_marketing_gsc_token.results | default([]) }}"
+  loop_control:
+    loop_var: item
+    label: >-
+      {{ (item.stdout | default('{}') | from_json).domain
+         | default('skipped') }}
+  when: not item.skipped | default(false)
+  delegate_to: localhost
+
+- name: Build per-site verification state
+  ansible.builtin.set_fact:
+    search_marketing_verify_state: >-
+      {{ (search_marketing_verify_state | default([])) + [{
+        'site': item.0.item,
+        'domain': (item.0.stdout | from_json).domain,
+        'site_url': (item.0.stdout | from_json).site_url,
+        'token': (item.0.stdout | from_json).token,
+        'txt_present':
+          (item.0.stdout | from_json).token in (item.1.stdout | default(''))
+      }] }}
+  loop: >-
+    {{ search_marketing_gsc_token.results | default([])
+       | zip(search_marketing_txt_records.results | default([])) | list }}
+  loop_control:
+    label: >-
+      {{ (item.0.stdout | default('{}') | from_json).domain
+         | default('skipped') }}
+  when: not item.0.skipped | default(false)
+  delegate_to: localhost
+
+- name: Publish verification TXT record via wit.dnstools
+  ansible.builtin.include_role:
+    name: wit.dnstools
+  vars:
+    dns_domain: "{{ item.domain }}"
+    dns_records_to_update:
+      - hostname: "@"
+        type: "TXT"
+        destination: "{{ item.token }}"
+        ttl: "{{ search_marketing_dns_txt_ttl }}"
+        deleterecord: "false"
+        state: "yes"
+  loop: "{{ search_marketing_verify_state | default([]) }}"
+  loop_control:
+    loop_var: item
+  when:
+    - search_marketing_dns_ready | bool
+    - search_marketing_dns_txt | bool
+    - not item.txt_present
+
+- name: Show DNS TXT record to publish manually
+  ansible.builtin.debug:
+    msg: >-
+      Publish TXT record for {{ item.domain }}:
+      name={{ item.domain }} (apex)
+      value={{ item.token }}
+  loop: "{{ search_marketing_verify_state | default([]) }}"
+  loop_control:
+    loop_var: item
+  when:
+    - not item.txt_present
+    - not (
+        search_marketing_dns_ready | bool
+        and search_marketing_dns_txt | bool
+      )
+  delegate_to: localhost
+
+- name: Wait for DNS propagation before verification
+  ansible.builtin.pause:
+    seconds: "{{ search_marketing_dns_wait_seconds }}"
+  when:
+    - search_marketing_dns_wait_seconds | int > 0
+    - search_marketing_verify_state | default([])
+      | selectattr('site.search_console_verify', 'defined')
+      | selectattr('site.search_console_verify')
+      | rejectattr('txt_present')
+      | list | length > 0
+  delegate_to: localhost
+
+- name: Verify Search Console domain ownership
+  ansible.builtin.command: >-
+    {{ search_marketing_python }} -m wit_pytools.marketingautomation
+    search-console verify --domain {{ item.domain }}
+  environment: "{{ search_marketing_env }}"
+  register: search_marketing_gsc_verify
+  changed_when: true
+  loop: "{{ search_marketing_gsc_sites | default([]) }}"
+  when: item.search_console_verify | default(false) | bool
+  delegate_to: localhost
+
+- name: Record Search Console configuration
+  ansible.builtin.copy:
+    dest: >-
+      {{ search_marketing_output_dir }}/search-console-{{ item.slug }}.json
+    content: >-
+      {{ {
+        'domain': item.domain,
+        'property': (
+          search_marketing_gsc_add.results
+          | selectattr('item.domain', 'equalto', item.domain)
+          | first
+        ).stdout | from_json,
+        'verification_token': (
+          search_marketing_gsc_token.results
+          | selectattr('item.domain', 'equalto', item.domain)
+          | first
+        ).stdout | from_json,
+      } | to_nice_json }}
+    mode: "0644"
+  loop: "{{ search_marketing_gsc_sites | default([]) }}"
+  when: search_marketing_output_dir | length > 0
+  delegate_to: localhost

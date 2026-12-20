@@ -1,0 +1,108 @@
+---
+# GA4 setup for each configured site: property + web data stream.
+# Runs on the controller; API calls via wit_pytools.marketingautomation.
+
+- name: Select sites for Google Analytics
+  ansible.builtin.set_fact:
+    search_marketing_ga4_sites: >-
+      {{ (search_marketing_ga4_sites | default([])) + [{
+        'name': site.name | default(site.domain | default(site.url)),
+        'domain': site.domain | default(site.url),
+        'url': site.url | default(
+          'https://' ~ (site.domain | default(site.url)) ~ '/'
+        ),
+        'slug': (
+          site.domain | default(site.url)
+          | regex_replace('[^a-zA-Z0-9.-]', '-')
+        ),
+        'account': site.ga4_account | default(search_marketing_ga4_account),
+        'property_name': site.ga4_property_name | default(
+          (site.name | default(site.domain | default(site.url))) ~ ' - ' ~
+          (site.environment | default('production'))
+        ),
+        'stream_name': site.ga4_stream_name | default(
+          (site.name | default(site.domain | default(site.url))) ~ ' Web'
+        ),
+      }] }}
+  loop: "{{ search_marketing_sites }}"
+  loop_control:
+    loop_var: site
+  when:
+    - site.analytics | default(search_marketing_analytics_enabled) | bool
+    - (site.ga4_account | default(search_marketing_ga4_account))
+      | length > 0
+
+- name: Warn about sites missing GA4 account
+  ansible.builtin.debug:
+    msg: >-
+      Site {{ site.name | default(site.domain | default(site.url)) }}
+      has analytics enabled but no GA4 account configured
+      (ga4_account / search_marketing_ga4_account); skipping.
+  loop: "{{ search_marketing_sites }}"
+  loop_control:
+    loop_var: site
+  when:
+    - site.analytics | default(search_marketing_analytics_enabled) | bool
+    - (site.ga4_account | default(search_marketing_ga4_account))
+      | length == 0
+  delegate_to: localhost
+
+- name: Ensure GA4 property exists
+  ansible.builtin.command: >-
+    {{ search_marketing_python }} -m wit_pytools.marketingautomation
+    analytics ensure-property
+    --account-name {{ item.account | quote }}
+    --display-name {{ item.property_name | quote }}
+    --timezone {{ search_marketing_timezone }}
+    --currency {{ search_marketing_currency }}
+  environment: "{{ search_marketing_env }}"
+  register: search_marketing_ga4_property
+  changed_when: >-
+    (search_marketing_ga4_property.stdout | from_json).created | bool
+  loop: "{{ search_marketing_ga4_sites | default([]) }}"
+  delegate_to: localhost
+
+- name: Collect GA4 property resource names
+  ansible.builtin.set_fact:
+    search_marketing_ga4_ready: >-
+      {{ (search_marketing_ga4_ready | default([])) + [{
+        'site': gp.item,
+        'property': (gp.stdout | from_json).property,
+      }] }}
+  loop: "{{ search_marketing_ga4_property.results | default([]) }}"
+  loop_control:
+    loop_var: gp
+  when: not gp.skipped | default(false)
+  delegate_to: localhost
+
+- name: Ensure GA4 web data stream exists
+  ansible.builtin.command: >-
+    {{ search_marketing_python }} -m wit_pytools.marketingautomation
+    analytics ensure-stream
+    --property {{ item.property | quote }}
+    --display-name {{ item.site.stream_name | quote }}
+    --uri {{ item.site.url | quote }}
+  environment: "{{ search_marketing_env }}"
+  register: search_marketing_ga4_stream
+  changed_when: false
+  loop: "{{ search_marketing_ga4_ready | default([]) }}"
+  delegate_to: localhost
+
+- name: Record GA4 configuration
+  ansible.builtin.copy:
+    dest: >-
+      {{ search_marketing_output_dir }}/analytics-{{ item.site.slug }}.json
+    content: >-
+      {{ {
+        'domain': item.site.domain,
+        'property': item.property,
+        'data_stream': (
+          search_marketing_ga4_stream.results
+          | selectattr('item.property', 'equalto', item.property)
+          | first
+        ).stdout | from_json,
+      } | to_nice_json }}
+    mode: "0644"
+  loop: "{{ search_marketing_ga4_ready | default([]) }}"
+  when: search_marketing_output_dir | length > 0
+  delegate_to: localhost

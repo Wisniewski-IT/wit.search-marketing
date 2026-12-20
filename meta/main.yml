@@ -1,0 +1,21 @@
+---
+galaxy_info:
+  author: Manfred Wisniewski
+  description: >-
+    Automates search marketing tasks such as search engine
+    verification and tracking account setup
+  company: WIT Solutions
+  license: MIT
+  min_ansible_version: "2.1"
+
+  platforms:
+    - name: Ubuntu
+      versions:
+        - all
+
+  galaxy_tags:
+    - seo
+    - analytics
+    - marketing
+
+dependencies: []

@@ -1,0 +1,77 @@
+---
+# tasks file for wit.search-marketing
+# All work runs on the Ansible controller (delegate_to: localhost),
+# the wit_pytools.marketingautomation Python package does the API calls.
+
+- name: Create Python virtualenv for marketing automation
+  ansible.builtin.stat:
+    path: "{{ search_marketing_python }}"
+  register: search_marketing_python_stat
+  delegate_to: localhost
+
+- name: Create Python virtualenv
+  ansible.builtin.command: python3 -m venv "{{ search_marketing_venv_dir }}"
+  when: not search_marketing_python_stat.stat.exists
+  changed_when: true
+  run_once: true
+  delegate_to: localhost
+
+- name: Install marketing automation Python dependencies
+  ansible.builtin.pip:
+    name: "{{ search_marketing_python_deps }}"
+    virtualenv: "{{ search_marketing_venv_dir }}"
+    state: present
+  run_once: true
+  delegate_to: localhost
+
+- name: Check Google credentials are configured
+  ansible.builtin.set_fact:
+    search_marketing_google_ready: >-
+      {{ google_application_credentials | length > 0 or
+         (google_oauth_client_id | length > 0 and
+          google_oauth_client_secret | length > 0 and
+          google_oauth_refresh_token | length > 0) }}
+
+- name: Check DNS provider credentials are configured
+  ansible.builtin.set_fact:
+    search_marketing_dns_ready: >-
+      {{ (netcup_customer_number | default('') | length > 0) and
+         (netcup_api_key | default('') | length > 0) and
+         (netcup_api_password | default('') | length > 0) }}
+
+- name: Build marketing automation environment
+  ansible.builtin.set_fact:
+    search_marketing_env:
+      PYTHONPATH: "{{ role_path }}"
+      GOOGLE_OAUTH_CLIENT_ID: "{{ google_oauth_client_id }}"
+      GOOGLE_OAUTH_CLIENT_SECRET: "{{ google_oauth_client_secret }}"
+      GOOGLE_OAUTH_REFRESH_TOKEN: "{{ google_oauth_refresh_token }}"
+      GOOGLE_APPLICATION_CREDENTIALS: "{{ google_application_credentials }}"
+      META_ACCESS_TOKEN: "{{ meta_access_token }}"
+      META_AD_ACCOUNT_ID: "{{ meta_ad_account_id }}"
+
+- name: Create output directory for configuration records
+  ansible.builtin.file:
+    path: "{{ search_marketing_output_dir }}"
+    state: directory
+    mode: "0755"
+  when: search_marketing_output_dir | length > 0
+  delegate_to: localhost
+
+- name: Configure Google Search Console
+  ansible.builtin.include_tasks: search-console.yml
+  when:
+    - search_marketing_google_ready | bool
+    - search_marketing_sites | length > 0
+
+- name: Configure Google Analytics 4
+  ansible.builtin.include_tasks: analytics.yml
+  when:
+    - search_marketing_google_ready | bool
+    - search_marketing_sites | length > 0
+
+- name: Configure Meta tracking
+  ansible.builtin.include_tasks: meta.yml
+  when:
+    - meta_access_token | length > 0
+    - search_marketing_sites | length > 0

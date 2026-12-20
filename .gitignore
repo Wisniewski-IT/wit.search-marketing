@@ -1,0 +1,8 @@
+.DS_Store
+*.retry
+*.pyc
+__pycache__/
+.pytest_cache/
+.env
+.venv/
+.idea/

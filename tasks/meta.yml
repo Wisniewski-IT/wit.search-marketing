@@ -1,0 +1,54 @@
+---
+# Meta (Facebook) tracking setup: Conversions API test events.
+# Runs on the controller; API calls via wit_pytools.marketingautomation.
+# Pixel creation itself is not automated (requires Business Manager).
+
+- name: Select sites for Meta tracking
+  ansible.builtin.set_fact:
+    search_marketing_meta_sites: >-
+      {{ (search_marketing_meta_sites | default([])) + [site | combine({
+        'domain': site.domain | default(site.url),
+        'slug': (
+          site.domain | default(site.url)
+          | regex_replace('[^a-zA-Z0-9.-]', '-')
+        ),
+      })] }}
+  loop: "{{ search_marketing_sites }}"
+  loop_control:
+    loop_var: site
+  when:
+    - site.meta_test_event | default(false) | bool
+    - site.meta_pixel_id | default('') | length > 0
+
+- name: Send Meta Conversions API test event
+  ansible.builtin.command: >-
+    {{ search_marketing_python }} -m wit_pytools.marketingautomation
+    meta test-event
+    --pixel-id {{ item.meta_pixel_id | quote }}
+    --event-name PageView
+    --event-source-url {{ item.url | default(
+      'https://' ~ item.domain ~ '/') | quote }}
+  environment: "{{ search_marketing_env }}"
+  register: search_marketing_meta_test
+  changed_when: false
+  loop: "{{ search_marketing_meta_sites | default([]) }}"
+  delegate_to: localhost
+
+- name: Record Meta tracking configuration
+  ansible.builtin.copy:
+    dest: "{{ search_marketing_output_dir }}/meta-{{ item.slug }}.json"
+    content: >-
+      {{ {
+        'domain': item.domain,
+        'pixel_id': item.meta_pixel_id,
+        'test_event': (
+          search_marketing_meta_test.results
+          | selectattr('item.meta_pixel_id', 'equalto',
+                       item.meta_pixel_id)
+          | first
+        ).stdout | from_json,
+      } | to_nice_json }}
+    mode: "0644"
+  loop: "{{ search_marketing_meta_sites | default([]) }}"
+  when: search_marketing_output_dir | length > 0
+  delegate_to: localhost
