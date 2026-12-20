@@ -1,0 +1,10 @@
+---
+- name: Converge
+  hosts: all
+  vars:
+    ansible_managed: "Managed by Ansible — edits may be overwritten"
+    wit_devmode: false  # set for debugging, not required in tests
+  tasks:
+    - name: Include role under test
+      ansible.builtin.include_role:
+        name: wit.search-marketing

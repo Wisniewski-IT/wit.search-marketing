@@ -17,9 +17,9 @@ All API work runs on the Ansible controller through the
 - Google OAuth 2.0 credentials with scopes `webmasters`,
   `siteverification` and `analytics.edit` (see
   `wit_pytools/marketingautomation/auth.py`), stored in a vault file.
-  A service-account JSON (`google_application_credentials`) can be used
+  A service-account JSON (`search_marketing_google_application_credentials`) can be used
   instead, but service accounts cannot create Search Console properties.
-- `meta_access_token` for Meta Conversions API test events.
+- `search_marketing_meta_access_token` for Meta Conversions API test events.
 - DNS provider credentials (e.g. Netcup) if the verification TXT record
   should be published automatically via `wit.dnstools`; without them the
   role only prints the record to create.
@@ -36,9 +36,9 @@ All API work runs on the Ansible controller through the
 Example `host_vars`:
 
 ```yaml
-google_oauth_client_id: "..."          # vault
-google_oauth_client_secret: "..."      # vault
-google_oauth_refresh_token: "..."      # vault
+search_marketing_google_oauth_client_id: "..."          # vault
+search_marketing_google_oauth_client_secret: "..."      # vault
+search_marketing_google_oauth_refresh_token: "..."      # vault
 search_marketing_ga4_account: "Acme"
 search_marketing_output_dir: "/root/wit.ansible/search-marketing"
 
@@ -80,6 +80,11 @@ there (property names, stream details, verification token).
 - Verification needs DNS propagation time; set
   `search_marketing_dns_wait_seconds` before enabling
   `search_console_verify` in the same run.
+- Check mode is not supported: the role is built on
+  `ansible.builtin.command`/`pip` calls to
+  `wit_pytools.marketingautomation`, which cannot predict API state
+  without executing. Running with `--check` skips or misreports most
+  tasks; treat the role as apply-only.
 
 ## Google OAuth setup (one-time)
 

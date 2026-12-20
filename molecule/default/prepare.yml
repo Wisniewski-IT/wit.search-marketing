@@ -1,0 +1,22 @@
+---
+- name: Prepare
+  hosts: all
+  vars:
+  tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+      changed_when: false
+
+    - name: Install Python deps for Docker modules
+      ansible.builtin.apt:
+        name:
+          - python3-requests
+          - python3-docker
+        state: present
+      register: prepare_pkg
+
+    - name: Debug prepare packages (optional)
+      ansible.builtin.debug:
+        var: prepare_pkg
+      when: wit_devmode | default(false)

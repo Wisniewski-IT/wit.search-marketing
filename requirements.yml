@@ -1,0 +1,11 @@
+---
+# External role dependencies of wit.search-marketing.
+#
+# wit.dnstools is used for DNS TXT publication via a conditional
+# include_role. It cannot be listed here: wit.dnstools ships no
+# meta/main.yml yet, so ansible-galaxy cannot install it (FR-038 gap on
+# the dnstools side — fix-on-touch). Until then it is consumed as a
+# pinned `roles/` submodule by the consuming repository (aedar), which
+# satisfies the "registered as roles/ submodule" clause of the role
+# quality spec.
+roles: []

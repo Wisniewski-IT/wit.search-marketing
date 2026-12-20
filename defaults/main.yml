@@ -31,14 +31,14 @@ search_marketing_currency: "EUR"
 # Google OAuth credentials - vault only, keep empty here
 # Required scopes: webmasters, siteverification, analytics.edit
 # (see wit_pytools/marketingautomation/auth.py GOOGLE_SCOPES)
-google_oauth_client_id: ""
-google_oauth_client_secret: ""
-google_oauth_refresh_token: ""
-google_application_credentials: ""
+search_marketing_google_oauth_client_id: ""
+search_marketing_google_oauth_client_secret: ""
+search_marketing_google_oauth_refresh_token: ""
+search_marketing_google_application_credentials: ""
 
 # Meta credentials - vault only
-meta_access_token: ""
-meta_ad_account_id: ""
+search_marketing_meta_access_token: ""
+search_marketing_meta_ad_account_id: ""
 
 # Default GA4 account display name owning the site properties
 search_marketing_ga4_account: ""

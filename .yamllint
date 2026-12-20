@@ -1,5 +1,8 @@
 ---
 
+ignore: |
+  wit_pytools/
+
 yaml-files:
   - '*.yaml'
   - '*.yml'

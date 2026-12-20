@@ -60,10 +60,11 @@
       {{ (search_marketing_verify_state | default([])) + [{
         'site': item.0.item,
         'domain': (item.0.stdout | from_json).domain,
-        'site_url': (item.0.stdout | from_json).site_url,
-        'token': (item.0.stdout | from_json).token,
+        'site_url': (item.0.stdout | default('{}') | from_json).site_url,
+        'token': (item.0.stdout | default('{}') | from_json).token,
         'txt_present':
-          (item.0.stdout | from_json).token in (item.1.stdout | default(''))
+          ((item.0.stdout | default('{}') | from_json).token | default(''))
+          in (item.1.stdout | default(''))
       }] }}
   loop: >-
     {{ search_marketing_gsc_token.results | default([])
@@ -130,7 +131,13 @@
     search-console verify --domain {{ item.domain }}
   environment: "{{ search_marketing_env }}"
   register: search_marketing_gsc_verify
-  changed_when: true
+  # Truthful change report (FR-029): a verify call only transitions state
+  # when the TXT record was not already published before this run —
+  # an already-published token implies the domain was verified earlier.
+  changed_when: >-
+    not (search_marketing_verify_state | default([])
+         | selectattr('domain', 'equalto', item.domain)
+         | map(attribute='txt_present') | first | default(false))
   loop: "{{ search_marketing_gsc_sites | default([]) }}"
   when: item.search_console_verify | default(false) | bool
   delegate_to: localhost

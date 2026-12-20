@@ -1,5 +1,7 @@
 ---
 galaxy_info:
+  role_name: search_marketing
+  namespace: wit
   author: Manfred Wisniewski
   description: >-
     Automates search marketing tasks such as search engine

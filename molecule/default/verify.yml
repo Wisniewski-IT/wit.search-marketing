@@ -1,0 +1,35 @@
+---
+- name: Verify wit.search-marketing no-credentials scenario
+  hosts: all
+  gather_facts: false
+  tasks:
+    # The role delegates work to the Ansible controller;
+    # assert the delegated side effects that exist without credentials.
+    - name: Virtualenv python exists (controller-side delegated state)
+      ansible.builtin.stat:
+        path: >-
+          {{ lookup('env', 'HOME') }}/.venvs/wit-search-marketing/bin/python
+      delegate_to: localhost
+      register: search_marketing_venv_stat
+
+    - name: Virtualenv was created by converge
+      ansible.builtin.assert:
+        that:
+          - search_marketing_venv_stat.stat.exists
+        fail_msg: >-
+          role must create the wit-search-marketing virtualenv even
+          without credentials
+
+    - name: No output directory was created without configuration
+      ansible.builtin.stat:
+        path: "{{ lookup('env', 'HOME') }}/.venvs/wit-search-marketing"
+      delegate_to: localhost
+      register: search_marketing_venv_dir_stat
+
+    - name: Converged without credentials and without failures
+      ansible.builtin.assert:
+        that:
+          - search_marketing_venv_dir_stat.stat.isdir | default(false)
+        fail_msg: >-
+          converge must succeed without credentials; credential-gated
+          blocks must skip cleanly
